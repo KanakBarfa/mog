@@ -211,6 +211,38 @@ int main() {
         CHECK(sim.decisions().back().filled_qty == 30);
     }
 
+    // S16: cancel-newest settles external fills before cancelling the remainder.
+    {
+        auto cfg = base_config();
+        cfg.taker_fee_bps = 25;
+        ExecutionSimulator sim(cfg);
+        sim.set_stp_mode(StpMode::cancel_newest);
+        CHECK(ok(sim.seed_external(OrderId{8}, Side::sell, Qty{10}, Price{999})));
+        CHECK(ok(sim.seed_external(OrderId{9}, Side::sell, Qty{20}, Price{1000})));
+        sim.submit(inbound(kExt + 82, Side::sell, 40, 1000, SimOrderType::day_limit), 0);
+        sim.submit(inbound(kExt + 83, Side::sell, 50, 1000, SimOrderType::day_limit), 1);
+        sim.drain();
+        CHECK(sim.queue_ahead_of(OrderId{kExt + 82}) == 20);
+        CHECK(sim.queue_ahead_of(OrderId{kExt + 83}) == 60);
+
+        sim.submit(inbound(kExt + 84, Side::buy, 60, 1000, SimOrderType::ioc), 10);
+        sim.drain();
+        CHECK(sim.queue_ahead_of(OrderId{kExt + 82}) == 0);
+        CHECK(sim.queue_ahead_of(OrderId{kExt + 83}) == 40);
+        CHECK(sim.book().remaining_of(OrderId{kExt + 82}) == 40);
+        CHECK(sim.book().remaining_of(OrderId{kExt + 83}) == 50);
+        CHECK(sim.reports().empty());
+        const auto& ack = sim.decisions().back();
+        CHECK(ack.kind == SimDecision::Kind::rejected_stp);
+        CHECK(ack.filled_qty == 30);
+        CHECK(ack.cancelled_qty == 30);
+        CHECK(ack.filled_notional == 29'990);
+        CHECK(ack.fee == 74);
+        CHECK(sim.total_filled_notional() == 29'990);
+        CHECK(sim.total_fees() == 74);
+        CHECK(sim.audit());
+    }
+
     // S6: replace moves to the tail of the new level; old tracker dies.
     {
         ExecutionSimulator sim(base_config());

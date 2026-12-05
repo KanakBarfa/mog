@@ -83,9 +83,12 @@ STP applies per potential match against a tracked resting victim:
 | Mode | Behavior |
 |---|---|
 | none | self-match executes |
-| cancel_newest | incoming stops matching; remainder cancelled |
+| cancel_newest | earlier fills settle and the incoming remainder is cancelled |
 | cancel_oldest | resting victim removed; incoming continues |
 | decrement | both sides shrink by the mutual minimum |
+
+With `cancel_newest`, earlier fills update the surviving queue positions and
+contribute their notional and taker fees to the decision.
 
 Cancel/replace races are inherent: replaces resolve at decision time against
 current book state, so a replace naming an order already consumed by

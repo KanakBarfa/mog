@@ -830,7 +830,7 @@ private:
             if (victim_tracked && stp_ != StpMode::none) {
                 if (stp_ == StpMode::cancel_newest) {
                     stp_stop = true;
-                    return filled;
+                    break;
                 }
                 if (stp_ == StpMode::cancel_oldest) {
                     static_cast<void>(book_.remove(head));

@@ -7,6 +7,8 @@ semver, single-sourced from CMakeLists.txt.
 ## [Unreleased]
 
 ### Fixed
+- STP cancel-newest settles queue positions, notional, and taker fees for
+  external fills executed before cancelling the incoming remainder.
 - STP decrement now syncs the resting tracker mirror and emits the maker
   fill report; `audit()` failed on this path before (new S15 coverage).
 - Cancelled and replaced-away orders settle queue positions of mates left
