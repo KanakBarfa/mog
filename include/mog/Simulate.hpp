@@ -47,9 +47,7 @@ struct SimConfig {
     // Defaults here, not in the nested aggregate: an indeterminate config
     // once crashed innocent `SimConfig cfg;` lines.
     typename OrderBook<>::Config book{1u << 20, {0, 12'000'000, 4096}};
-    // External depletion intensities in executed units per simulated
-    // microsecond at each touch. Direction bias in [-1, 1] tilts the split:
-    // bid_share = (1 + bias) / 2.
+    // Statistical depletion in units per simulated microsecond at each touch. Zero disables it.
     double bid_depletion_per_us = 0.0;
     double ask_depletion_per_us = 0.0;
     std::uint64_t seed = 1;
@@ -281,18 +279,20 @@ public:
         ext_now_ += dt_ns;
         now_hint_ = ext_now_;
         const double scale = 1.0 + excitement_;
-        const auto total_now = [&](double base) {
-            return base * scale * static_cast<double>(dt_ns) / 1000.0;
-        };
-        const double bias =
-            clamp_bias(cfg_bias() + cfg_.momentum_gain * last_move_sign() * momentum_freshness());
-        const double bid_share = (1.0 + bias) / 2.0;
-        apply_depletion(
-            Side::buy,
-            poisson(total_now(cfg_.bid_depletion_per_us + cfg_.ask_depletion_per_us) * bid_share));
-        apply_depletion(Side::sell,
-                        poisson(total_now(cfg_.bid_depletion_per_us + cfg_.ask_depletion_per_us) *
-                                (1.0 - bid_share)));
+        const double total_mean = (cfg_.bid_depletion_per_us + cfg_.ask_depletion_per_us) * scale *
+                                  static_cast<double>(dt_ns) / 1000.0;
+        double bid_share;
+        if (cfg_.bid_depletion_per_us == 0.0) {
+            bid_share = 0.0;
+        } else if (cfg_.ask_depletion_per_us == 0.0) {
+            bid_share = 1.0;
+        } else {
+            const double bias = clamp_bias(cfg_bias() + cfg_.momentum_gain * last_move_sign() *
+                                                            momentum_freshness());
+            bid_share = (1.0 + bias) / 2.0;
+        }
+        apply_depletion(Side::buy, poisson(total_mean * bid_share));
+        apply_depletion(Side::sell, poisson(total_mean * (1.0 - bid_share)));
         static_cast<void>(conservation_ok());
     }
 

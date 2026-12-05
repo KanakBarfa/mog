@@ -66,8 +66,10 @@ fits constant bid and ask intensities in displayed executed shares per
 microsecond and measures errors on a held-out Nasdaq session. It supplies the
 observed touch depth every 100 ms, with Hawkes and momentum disabled. Its
 results characterize that baseline for one symbol and pair of dates.
-The native split clamps directional bias to `[-0.999, 0.999]`, maintaining
-positive means on both sides whenever the total rate is positive.
+When both rates are positive, the split clamps directional bias to
+`[-0.999, 0.999]`. A side configured at zero generates no statistical
+depletion. The enabled side receives the full intensity, including any
+Hawkes scaling, regardless of momentum.
 
 ## 4. Order types and self-trade prevention
 

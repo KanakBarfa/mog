@@ -457,6 +457,39 @@ int main() {
         }
     }
 
+    // S17: a zero depletion rate disables that side even under momentum and Hawkes excitation.
+    for (const Side enabled : {Side::buy, Side::sell}) {
+        auto cfg = base_config();
+        cfg.bid_depletion_per_us = enabled == Side::buy ? 100.0 : 0.0;
+        cfg.ask_depletion_per_us = enabled == Side::sell ? 100.0 : 0.0;
+        cfg.hawkes_kappa = 2.0;
+        cfg.momentum_gain = 4.0;
+        ExecutionSimulator sim(cfg);
+        constexpr std::int64_t depth = 1'000'000;
+        constexpr std::uint64_t interval_ns = 1'000'000;
+        CHECK(ok(sim.seed_external(OrderId{1}, Side::buy, Qty{depth}, Price{990})));
+        CHECK(ok(sim.seed_external(OrderId{2}, Side::sell, Qty{depth}, Price{1010})));
+        const Side disabled = enabled == Side::buy ? Side::sell : Side::buy;
+        const Price enabled_price{enabled == Side::buy ? 990 : 1010};
+        const Price disabled_price{enabled == Side::buy ? 1010 : 990};
+
+        sim.advance_time(interval_ns);
+        const auto remaining = sim.book().qty_at(enabled, enabled_price);
+        CHECK(remaining < depth);
+        CHECK(sim.book().qty_at(disabled, disabled_price) == depth);
+
+        // Consuming a better-priced lot makes momentum favor the disabled side.
+        const Price better_price{enabled == Side::buy ? 991 : 1009};
+        CHECK(ok(sim.seed_external(OrderId{3}, enabled, Qty{1}, better_price)));
+        sim.apply_external(enabled, better_price, 1);
+        CHECK(sim.flow_momentum() == (enabled == Side::buy ? -1.0 : 1.0));
+        CHECK(sim.flow_excitement() > 0.0);
+        sim.advance_time(interval_ns);
+        CHECK(sim.book().qty_at(enabled, enabled_price) < remaining);
+        CHECK(sim.book().qty_at(disabled, disabled_price) == depth);
+        CHECK(sim.audit());
+    }
+
     // S10: iceberg replenishment joins the tail; hidden reserves exhaust.
     {
         ExecutionSimulator sim(base_config());
