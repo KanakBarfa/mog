@@ -5,7 +5,7 @@ Every example is deterministic: same inputs, same digest, every run.
 
 ## Python
 
-Both scripts run against an installed wheel (`pip install mog`) or the
+The scripts run against an installed wheel (`pip install mog`) or the
 in-tree module (`PYTHONPATH=build/pylib` after building the `_core` target).
 
 ### quickstart.py
@@ -28,6 +28,17 @@ queue ahead of our bid (ref 1000): 0
 fill: ts=1000 side=B qty=30 px=3999995 fee=-23999
 fills=1 inventory=+30 cash=-119999850 fees=-23999
 trace digest: f19636f8...
+```
+
+### missed_fill.py
+
+Rewinds a missed passive fill to the order's cancel/replace and compares it
+with keeping queue priority under the same external sell. The script prints
+queue positions, passive fills, and the first differing strategy decision.
+See the [walkthrough](time-travel-debugger.md#debugging-a-missed-fill).
+
+```sh
+python examples/python/missed_fill.py
 ```
 
 ## C++
