@@ -7,6 +7,15 @@ semver, single-sourced from CMakeLists.txt.
 ## [Unreleased]
 
 ### Fixed
+- Sweeps exhaust displayed FIFO orders before hidden liquidity at the same price and
+  apply the configured self-trade policy to hidden strategy orders.
+- Sweeps spanning more than nine prices now settle each level's queue independently.
+- Live strategy references are unique across visible and hidden orders. Replacing
+  an absent order reports an unknown-order error.
+- STP cancel-newest settles queue positions, notional, and taker fees for
+  external fills executed before cancelling the incoming remainder.
+- A zero depletion rate disables simulated flow on that side, including
+  when momentum or Hawkes excitation is enabled.
 - STP decrement now syncs the resting tracker mirror and emits the maker
   fill report; `audit()` failed on this path before (new S15 coverage).
 - Cancelled and replaced-away orders settle queue positions of mates left

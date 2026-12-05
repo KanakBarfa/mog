@@ -61,12 +61,15 @@ Positive bias depletes bids faster (downward pressure). Draw sequences are
 seeded (`std::mt19937_64`) and therefore reproducible; observed-flow replay
 bypasses statistics entirely via `apply_external(side, price, qty)`.
 
-Calibration status: intensities are parameters, not fitted values. Reasonable
-starting points come from visible trade rate divided by average displayed
-depth at the touch; the eval suite (later milestone) is the intended place to
-fit them - including `hawkes_kappa`, decay, and momentum gain - against
-historical data. No calibration in this repository claims empirical validity
-yet.
+The optional [touch depletion evaluator](../eval/README.md#touch-depletion-calibration)
+fits constant bid and ask intensities in displayed executed shares per
+microsecond and measures errors on a held-out Nasdaq session. It supplies the
+observed touch depth every 100 ms, with Hawkes and momentum disabled. Its
+results characterize that baseline for one symbol and pair of dates.
+When both rates are positive, the split clamps directional bias to
+`[-0.999, 0.999]`. A side configured at zero generates no statistical
+depletion. The enabled side receives the full intensity, including any
+Hawkes scaling, regardless of momentum.
 
 ## 4. Order types and self-trade prevention
 
@@ -82,9 +85,17 @@ STP applies per potential match against a tracked resting victim:
 | Mode | Behavior |
 |---|---|
 | none | self-match executes |
-| cancel_newest | incoming stops matching; remainder cancelled |
+| cancel_newest | earlier fills settle and the incoming remainder is cancelled |
 | cancel_oldest | resting victim removed; incoming continues |
 | decrement | both sides shrink by the mutual minimum |
+
+At each price, a strategy sweep exhausts the displayed FIFO before hidden orders.
+The same STP modes apply to hidden strategy orders. Displayed and hidden orders
+share one live reference namespace. A replace requires a live original reference
+and rejects collisions before mutating either order.
+
+With `cancel_newest`, earlier fills update the surviving queue positions and
+contribute their notional and taker fees to the decision.
 
 Cancel/replace races are inherent: replaces resolve at decision time against
 current book state, so a replace naming an order already consumed by

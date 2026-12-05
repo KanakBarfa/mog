@@ -33,8 +33,10 @@ print(book.best_bid(), book.best_ask(), len(book.l2()))
 
 Runnable walkthroughs live in [examples/](examples/): a five-minute
 quickstart, a quote-straddling market maker with maker-rebate accounting,
-a CRTP strategy in native C++, and queue-position inspection. The wheel
-test suite runs `examples/python/quickstart.py` on every release build.
+a CRTP strategy in native C++, and queue-position inspection. The
+[missed-fill walkthrough](docs/site/time-travel-debugger.md) replays the same
+sell twice to show how replacing a bid at the same price costs it a fill.
+The wheel test suite runs the quickstart and missed-fill examples.
 
 ## From source
 

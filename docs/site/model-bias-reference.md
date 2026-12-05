@@ -9,7 +9,7 @@ find a bias missing from this table, file an issue.
 
 | Assumption | What it means | When it lies to you | Mitigation |
 |---|---|---|---|
-| Poisson depletion, intensities are **parameters, not fitted values** | `advance_time(dt)` draws per-side quantity at `rate_per_us`; directional pressure splits a budget as `total*(1±bias)/2` | Any absolute fill-rate claim without calibrating to your venue's visible trade rate / average displayed depth | Replay observed flow via `apply_external(side, price, qty)` - bypasses statistics entirely and stays exact |
+| Poisson depletion uses a configured rate on each side | Rates measure displayed shares executed per microsecond at the best bid or ask | A constant rate can miss the opening burst and the timing of midday executions | Check held-out minute errors by side and time of day, or replay observed flow via `apply_external(side, price, qty)` |
 | Hawkes-style clustering is first-order | Every consumption adds `hawkes_kappa` excitement decaying over `hawkes_decay_ns` | Real bursts have regime shifts and adverse-selection asymmetry this cannot express | Off by default; use only as a stress multiplier, not a forecast |
 | Momentum signal is a sign memory | Last mid-move tilts bid/ask split by up to `momentum_gain`, fading linearly | Anything beyond polarity of the most recent move | Keep off unless testing sensitivity |
 | Jitter models are uniform / exponential / normal with fixed shape (§5) | Latency pipeline stages draw from the configured kind | Tails differ from any real exchange's latency distribution | Measure with jitter off first; treat jittered runs as perturbation studies |
@@ -38,11 +38,16 @@ estimate-shaped API, it is legacy; truth lives in
 
 ## Calibration status
 
-No parameter in this repository claims empirical validity. The evaluation
-suite exists to change that; until fits land against historical data, treat
-statistical-mode results as *relative* comparisons between strategies under
-identical synthetic flow - which is exactly what determinism makes them
-good for.
+For AAPL, rates fitted on July 30, 2019 predicted about 173,111 shares
+executed at the best bid in the first half hour on December 30. The feed
+showed 468,246. At midday the predicted ask total was within 3.4% of the
+observed total, yet the sum of absolute one-minute errors was 69.2% of
+observed ask volume. Opposite errors across minutes canceled in the total.
+
+The study supplied observed touch depth every 100 ms and averaged 16 seeds.
+It measures aggregate visible executions for one held-out session. Individual
+order fill probabilities, Hawkes excitation, and latency need separate evidence.
+[AAPL study and reproduction instructions](https://github.com/KanakBarfa/mog/tree/main/results/touch-depletion/20261205-df060ef)
 
 ## Verification posture
 

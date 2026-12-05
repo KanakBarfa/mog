@@ -7,6 +7,8 @@ byte-identical results to native replay.
 """
 
 import pathlib
+import subprocess
+import sys
 import unittest
 
 import mog
@@ -295,6 +297,30 @@ class TimeTravelParity(unittest.TestCase):
         names = s.op_names()
         self.assertEqual(names[0], "seed_iceberg")
         self.assertEqual(names[-1], "drain")
+
+    def test_missed_fill_walkthrough(self):
+        result = subprocess.run(
+            [sys.executable, str(REPO / "examples" / "python" / "missed_fill.py")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "Rewound to operation 5, before cancel/replace.",
+                "External sell in both branches: 60 units at 1000 ticks.",
+                "Cancel/replace: 60 units ahead before the sell, passive fills: none",
+                (
+                    "Keep original: 20 units ahead before the sell, "
+                    "passive fills: 10 units at 1000 ticks"
+                ),
+                "First differing decision at index 1 (10-unit IOC sell):",
+                "  Cancel/replace: 0 filled, 10 canceled",
+                "  Keep original: 10 filled, 0 canceled",
+            ],
+        )
 
 
 class OrchestrationParity(unittest.TestCase):

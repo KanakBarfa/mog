@@ -24,49 +24,46 @@ Determinism carries over untouched because the simulator's seeded RNG is
 consumed strictly in op order: replaying identical prefixes reproduces
 identical traces bit-for-bit.
 
-## Python example
+## Debugging a missed fill
 
-```python
-import mog
+A 10-unit bid rests at 1,000 ticks behind 20 units of market liquidity. Another
+40 units join behind it. The strategy replaces the bid at the same price and
+size, which sends it to the tail with 60 units ahead.
 
-s = mog.TimeTravelSession(lo_tick=0, hi_tick=4000)
-s.seed_iceberg(1, "S", 1002, display=30, total=90)
-s.set_stp_mode(mog.StpMode.cancel_newest)
+Run the walkthrough from the repository root with `mog` installed.
 
-rest = (1 << 62) + 10
-s.submit(rest, "B", qty=900, price=998,
-         type=mog.SimOrderType.day_limit, arrival_ts=100)
-s.drain()
-s.apply_external("B", price=998, qty=200)
-s.submit((1 << 62) + 11, "S", qty=150, price=998,
-         type=mog.SimOrderType.ioc, arrival_ts=500)
-s.drain()
+```sh
+python examples/python/missed_fill.py
+```
 
-# Why did the attack die? Rewind before its drain and inspect.
-s.seek(s.op_count() - 1)
-print(s.queue_ahead_of(rest))                  # exact units queued ahead
-print(s.l2_rows())                             # book at that instant
+The script records the replacement and a 60-unit external sell, rewinds with
+`seek()`, and uses `fork_at()` to keep the original bid in a second branch. The
+same sell reaches the original bid and fills all 10 units. The replacement
+misses that fill because the 60 units ahead absorb the entire sell.
 
-# Counterfactual: without the resting victim the attack survives.
-cf = s.fork_at(s.op_count() - 1)
-cf.cancel_strategy(rest)
-cf.advance_time(1000)
-cf.submit((1 << 62) + 11, "S", qty=150, price=998,
-          type=mog.SimOrderType.ioc, arrival_ts=500)
-cf.drain()
-print(mog.first_decision_divergence(cf, s))    # first visible effect
-print(s.sim().trace_digest() != cf.sim().trace_digest())
+`sim().reports()` shows those passive fills. To demonstrate decision comparison,
+the script then submits an identical 10-unit immediate-or-cancel sell to each
+branch. The cancel-newest self-trade prevention policy cancels the IOC when it
+reaches the strategy's replacement bid. With the original bid already filled,
+the IOC executes all 10 units against market liquidity.
+
+```text
+Rewound to operation 5, before cancel/replace.
+External sell in both branches: 60 units at 1000 ticks.
+Cancel/replace: 60 units ahead before the sell, passive fills: none
+Keep original: 20 units ahead before the sell, passive fills: 10 units at 1000 ticks
+First differing decision at index 1 (10-unit IOC sell):
+  Cancel/replace: 0 filled, 10 canceled
+  Keep original: 10 filled, 0 canceled
 ```
 
 ## CI regression corpus
 
-The adversarial scenario above is versioned twice - C++
-(`tests/timetravel_e2e.cpp`, ctest `timetravel`) and Python
-(`python/tests/test_mog.py::TimeTravelParity`) - and asserts replay
-determinism, seek equivalence at every checkpoint, fork controls
-(identical suffix must reproduce the base trace exactly), deterministic
-export, and the milestone exit criterion: an adversarial STP fill debugged
-end-to-end using only shipped tooling.
+The Python suite runs the missed-fill walkthrough and checks its output. A
+separate adversarial self-trade scenario runs in both C++ (`timetravel` in
+CTest) and Python (`TimeTravelParity` in `python/tests/test_mog.py`). It checks
+replay determinism, seek equivalence at every checkpoint, fork controls with
+identical suffixes, and deterministic export.
 
 ## Notes and limits
 
