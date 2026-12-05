@@ -339,11 +339,17 @@ public:
     [[nodiscard]] BookTick replace_strategy(OrderId orig, OrderId fresh, Qty qty,
                                             Price price) noexcept {
         MOG_PRE(fresh.value >= cfg_.external_ref_limit);
+        const auto reject = [](BookError error) {
+            return BookTick{
+                .kind = kTickError, .side = 0, .error = static_cast<std::uint8_t>(error)};
+        };
         const char side_c = book_.side_of(orig);
         const auto idx = tracked_index_of(orig);
         if (idx == kNullIndex) {
             for (std::size_t i = 0; i < hidden_.size(); ++i) {
                 if (hidden_[i].ref == orig.value) {
+                    if (orig.value != fresh.value && live_ref(fresh))
+                        return reject(BookError::duplicate_ref);
                     const Side s = hidden_[i].side;
                     hidden_[i].ref = fresh.value;
                     hidden_[i].price_ticks = price.ticks;
@@ -358,10 +364,12 @@ public:
                                     .reserved = 0};
                 }
             }
-            return BookTick{};
+            return reject(BookError::unknown_order);
         }
         if (side_c != 'B' && side_c != 'S')
-            return BookTick{};
+            return reject(BookError::unknown_order);
+        if (orig.value != fresh.value && hidden_ref(fresh))
+            return reject(BookError::duplicate_ref);
         inplace_vector<LevelDelta, 3>* no_deltas = nullptr;
         const std::int64_t old_px = tracked_[idx].price_ticks;
         const BookTick t = book_.replace(orig, fresh, qty, price, no_deltas);
@@ -748,6 +756,14 @@ private:
         trace_.update(&q32, sizeof(q32));
     }
 
+    [[nodiscard]] bool hidden_ref(OrderId ref) const noexcept {
+        return std::ranges::any_of(hidden_, [&](const auto& h) { return h.ref == ref.value; });
+    }
+
+    [[nodiscard]] bool live_ref(OrderId ref) const noexcept {
+        return book_.find_handle(ref).index != kNullIndex || hidden_ref(ref);
+    }
+
     [[nodiscard]] std::int64_t best_hidden_price(Side opp) const noexcept {
         std::int64_t best = kNoTick;
         for (const auto& h : hidden_) {
@@ -792,12 +808,14 @@ private:
                 touched_take.push_back(qty);
                 return;
             }
-            if (has_pending_overflow && pending_overflow.ticks != touch.ticks)
+            if (has_pending_overflow && pending_overflow.ticks == touch.ticks) {
+                pending_overflow_take += qty;
+                return;
+            }
+            if (has_pending_overflow)
                 subtract_level(opp, pending_overflow.ticks, pending_overflow_take, true);
             pending_overflow = touch;
-            pending_overflow_take = has_pending_overflow && pending_overflow.ticks == touch.ticks
-                                        ? pending_overflow_take + qty
-                                        : qty;
+            pending_overflow_take = qty;
             has_pending_overflow = true;
         };
         while (remaining > 0) {
@@ -809,6 +827,16 @@ private:
                 if (in.type != SimOrderType::market &&
                     (buy ? h_best > in.price.ticks : h_best < in.price.ticks))
                     break;
+                if (stp_ == StpMode::cancel_newest) {
+                    stp_stop = true;
+                    break;
+                }
+                if (stp_ == StpMode::cancel_oldest) {
+                    std::erase_if(hidden_, [&](const auto& h) {
+                        return h.side == opp && h.price_ticks == h_best;
+                    });
+                    continue;
+                }
                 filled += tap_hidden(opp, Price{h_best}, remaining, notional);
                 continue;
             }
@@ -859,10 +887,6 @@ private:
             notional += static_cast<std::uint64_t>(take) * static_cast<std::uint64_t>(touch);
             filled += take;
             remaining -= take;
-            // Non-displayed liquidity at this exact price executes before
-            // the sweep moves to a worse level; it never sets the touch.
-            if (remaining > 0)
-                filled += tap_hidden(opp, Price{touch}, remaining, notional);
         }
         // Exact queue arithmetic per touched level, skipping mid-sweep synced orders.
         if (has_pending_overflow)
@@ -901,7 +925,7 @@ private:
         const std::uint64_t vis = decision_ts + cfg_.wire_latency_ns + draw_jitter();
         const char wire_side = in.side == Side::buy ? 'B' : 'S';
 
-        if (book_.find_handle(in.ref).index != kNullIndex) {
+        if (live_ref(in.ref)) {
             push_decision(SimDecision{SimDecision::Kind::rejected_unknown}, vis, in.ref.value,
                           wire_side);
             return;
@@ -912,8 +936,11 @@ private:
         // Market orders always sweep; every limit-flavored type crosses when
         // the touch is inside its bound - including post-only, whose crossing
         // means rejection rather than execution.
+        const auto marketable = [&](std::int64_t ticks) {
+            return ticks != kNoTick && (buy ? ticks <= in.price.ticks : ticks >= in.price.ticks);
+        };
         const bool touches =
-            touch != kNoTick && (buy ? touch <= in.price.ticks : touch >= in.price.ticks);
+            marketable(touch) || marketable(best_hidden_price(buy ? Side::sell : Side::buy));
         const bool crosses =
             !halted_ &&
             (in.type == SimOrderType::market ||

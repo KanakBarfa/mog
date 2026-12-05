@@ -89,6 +89,11 @@ STP applies per potential match against a tracked resting victim:
 | cancel_oldest | resting victim removed; incoming continues |
 | decrement | both sides shrink by the mutual minimum |
 
+At each price, a strategy sweep exhausts the displayed FIFO before hidden orders.
+The same STP modes apply to hidden strategy orders. Displayed and hidden orders
+share one live reference namespace. A replace requires a live original reference
+and rejects collisions before mutating either order.
+
 With `cancel_newest`, earlier fills update the surviving queue positions and
 contribute their notional and taker fees to the decision.
 
