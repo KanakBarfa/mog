@@ -112,6 +112,13 @@ add_subdirectory(tools/gen-sample)
 add_subdirectory(tests)
 add_subdirectory(bench)
 
+option(MOG_BUILD_EVAL "Build the historical calibration tool" OFF)
+if(MOG_BUILD_EVAL)
+  find_package(ZLIB REQUIRED)
+  add_executable(mog-calibrate-depletion tools/calibrate_depletion.cpp)
+  target_link_libraries(mog-calibrate-depletion PRIVATE mog_flags ZLIB::ZLIB)
+endif()
+
 option(MOG_BUILD_EXAMPLES "Build the example programs under examples/" OFF)
 if(MOG_BUILD_EXAMPLES)
   add_subdirectory(examples/cpp)

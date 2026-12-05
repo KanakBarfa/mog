@@ -61,12 +61,13 @@ Positive bias depletes bids faster (downward pressure). Draw sequences are
 seeded (`std::mt19937_64`) and therefore reproducible; observed-flow replay
 bypasses statistics entirely via `apply_external(side, price, qty)`.
 
-Calibration status: intensities are parameters, not fitted values. Reasonable
-starting points come from visible trade rate divided by average displayed
-depth at the touch; the eval suite (later milestone) is the intended place to
-fit them - including `hawkes_kappa`, decay, and momentum gain - against
-historical data. No calibration in this repository claims empirical validity
-yet.
+The optional [touch depletion evaluator](../eval/README.md#touch-depletion-calibration)
+fits constant bid and ask intensities in displayed executed shares per
+microsecond and measures errors on a held-out Nasdaq session. It supplies the
+observed touch depth every 100 ms, with Hawkes and momentum disabled. Its
+results characterize that baseline for one symbol and pair of dates.
+The native split clamps directional bias to `[-0.999, 0.999]`, maintaining
+positive means on both sides whenever the total rate is positive.
 
 ## 4. Order types and self-trade prevention
 
